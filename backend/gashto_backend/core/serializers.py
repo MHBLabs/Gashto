@@ -26,20 +26,32 @@ class SubCategorySerializer(serializers.ModelSerializer):
         fields = ['id', 'name', 'category', 'category_id']
 
 
+# class LocationSerializer(serializers.ModelSerializer):
+#     category = CategorySerializer(read_only=True)
+#     subcategory = SubCategorySerializer(read_only=True)
+#     category_id = serializers.PrimaryKeyRelatedField(
+#         queryset=Category.objects.all(), source='category', write_only=True
+#     )
+#     subcategory_id = serializers.PrimaryKeyRelatedField(
+#         queryset=SubCategory.objects.all(), source='subcategory', write_only=True
+#     )
+#     owner = UserSerializer(read_only=True)
+
+#     class Meta:
+#         model = Location
+#         fields = '__all__'
+
 class LocationSerializer(serializers.ModelSerializer):
-    category = CategorySerializer(read_only=True)
-    subcategory = SubCategorySerializer(read_only=True)
     category_id = serializers.PrimaryKeyRelatedField(
-        queryset=Category.objects.all(), source='category', write_only=True
-    )
+        queryset=Category.objects.all(), source='category')
     subcategory_id = serializers.PrimaryKeyRelatedField(
-        queryset=SubCategory.objects.all(), source='subcategory', write_only=True
-    )
-    owner = UserSerializer(read_only=True)
+        queryset=SubCategory.objects.all(), source='subcategory')
 
     class Meta:
         model = Location
-        fields = '__all__'
+        fields = ['id', 'name', 'category_id', 'subcategory_id', 'address',
+                  'price_range_min', 'price_range_max', 'rating', 'description', 'images', 'approved']
+        read_only_fields = ['rating', 'approved']
 
 
 class EventSerializer(serializers.ModelSerializer):

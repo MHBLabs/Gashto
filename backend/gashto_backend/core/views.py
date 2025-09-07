@@ -10,6 +10,8 @@ from rest_framework import status
 from django.contrib.auth.models import User
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework.permissions import AllowAny, IsAuthenticated
+from core.serializers import LocationSerializer
+from core.permissions import IsAdminUser
 
 
 class RegisterView(APIView):
@@ -87,3 +89,39 @@ class CategoryViewSet(viewsets.ModelViewSet):
 class SubCategoryViewSet(viewsets.ModelViewSet):
     queryset = SubCategory.objects.all()
     serializer_class = SubCategorySerializer
+
+
+class LocationCreateView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = LocationSerializer(data=request.data)
+        if serializer.is_valid():
+            # مکان در انتظار تأیید
+            serializer.save(owner=request.user, approved=False)
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class AdminLocationApprovalView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        locations = Location.objects.filter(approved=False)
+        serializer = LocationSerializer(locations, many=True)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    def post(self, request, pk):
+        try:
+            location = Location.objects.get(pk=pk)
+            action = request.data.get('action')  # 'approve' or 'reject'
+            if action == 'approve':
+                location.approved = True
+                location.save()
+                return Response({'message': 'مکان تأیید شد'}, status=status.HTTP_200_OK)
+            elif action == 'reject':
+                location.delete()
+                return Response({'message': 'مکان رد شد'}, status=status.HTTP_204_NO_CONTENT)
+            return Response({'error': 'عملیات نامعتبر'}, status=status.HTTP_400_BAD_REQUEST)
+        except Location.DoesNotExist:
+            return Response({'error': 'مکان یافت نشد'}, status=status.HTTP_404_NOT_FOUND)
