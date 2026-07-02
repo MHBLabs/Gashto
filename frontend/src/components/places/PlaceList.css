@@ -1,0 +1,16 @@
+/* components/places/PlaceList.css */
+.place-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.no-places {
+    text-align: center;
+    padding: 3rem;
+    color: #7f8c8d;
+    font-size: 1.1rem;
+    background: white;
+    border-radius: 12px;
+    border: 2px dashed #bdc3c7;
+}
