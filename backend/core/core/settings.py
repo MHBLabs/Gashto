@@ -103,6 +103,8 @@ DATABASES = {"default": {
 if os.getenv("PGDATABASE"):
     DATABASES["default"] = {
         "ENGINE": "django.db.backends.postgresql", "NAME": os.environ["PGDATABASE"],
+        "CONN_MAX_AGE": int(os.getenv("PG_CONN_MAX_AGE", "60")),
+        "CONN_HEALTH_CHECKS": True,
         "USER": os.environ["PGUSER"], "PASSWORD": os.environ["PGPASSWORD"],
         "HOST": os.environ["PGHOST"], "PORT": os.getenv("PGPORT", "5432"),
         "OPTIONS": {"sslmode": os.getenv("PGSSLMODE", "verify-full")},
