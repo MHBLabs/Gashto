@@ -1,5 +1,7 @@
 # اجرای گشتو با Docker
 
+[مانیتورینگ، هشدار و نتایج تست بار](MONITORING.md) با فایل افزودهٔ compose.monitor.yaml فعال می‌شود.
+
 Docker Desktop در حالت Linux یا Docker Engine با Compose جدید لازم است. نسخهٔ آزمایش‌شدهٔ Compose برابر ۲.۴۰.۲ بود. دستورات در ریشهٔ Gashto-DRF اجرا می‌شوند.
 
 ## راه‌اندازی
