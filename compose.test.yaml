@@ -1,0 +1,24 @@
+name: gashto-tests
+services:
+  database:
+    image: postgres:17-alpine
+    tmpfs: [/var/lib/postgresql/data]
+    environment:
+      POSTGRES_PASSWORD: ${DB_APP_KEY}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 3s
+      retries: 20
+  tests:
+    image: gashto-api:local
+    depends_on:
+      database: {condition: service_healthy}
+    environment:
+      PGDATABASE: postgres
+      PGUSER: postgres
+      PGHOST: database
+      PGSSLMODE: disable
+      PGPASSWORD: ${DB_APP_KEY}
+      SECRET_KEY: ${SECRET_KEY}
+      OTP_SECRET: ${OTP_SECRET}
+    command: ["python","manage.py","test","--noinput"]

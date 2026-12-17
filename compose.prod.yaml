@@ -1,0 +1,18 @@
+services:
+  frontend:
+    ports: !override
+      - "443:8443"
+    volumes:
+      - ./.private/tls:/etc/tls:ro
+      - ./infrastructure/https.conf:/etc/nginx/conf.d/https.conf:ro
+  backend:
+    environment: &prod
+      GASHTO_ENV: production
+      ALLOWED_HOSTS: ${PUBLIC_HOST:?set PUBLIC_HOST}
+      WEB_ORIGINS: https://${PUBLIC_HOST}
+  worker:
+    environment: *prod
+  beat:
+    environment: *prod
+  init:
+    environment: *prod

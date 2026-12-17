@@ -1,0 +1,10 @@
+**
+!requirements*.txt
+!core/
+!core/**/*.py
+!core/**/templates/**
+!core/**/static/**
+core/media
+core/staticfiles
+**/.env*
+**/*.sqlite3*

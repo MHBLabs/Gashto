@@ -1,0 +1,119 @@
+name: gashto
+x-app: &app
+  image: gashto-api:local
+  build: ./backend
+  restart: unless-stopped
+  env_file: .env
+  environment: &env
+    DB_ROOT_KEY: ""
+    PGHOST: postgres
+    PGDATABASE: gashto
+    PGUSER: gashto
+    PGPASSWORD: ${DB_APP_KEY:?run scripts/docker_env.py}
+    PGSSLMODE: disable
+    WEB_ORIGINS: ${WEB_ORIGINS:-http://127.0.0.1:8088,http://localhost:8088}
+    TRUST_GATEWAY: "1"
+  depends_on:
+    postgres: {condition: service_healthy}
+    redis: {condition: service_healthy}
+    init: {condition: service_completed_successfully}
+  volumes:
+    - ./backend/core/media:/app/media
+services:
+  postgres:
+    image: postgres:17-alpine
+    command: ["postgres","-c","log_min_error_statement=panic","-c","log_error_verbosity=terse"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${DB_ROOT_KEY:?run scripts/docker_env.py}
+      DB_APP_KEY: ${DB_APP_KEY}
+      POSTGRES_DB: gashto
+    volumes:
+      - pg:/var/lib/postgresql/data
+      - ./infrastructure/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "gashto", "-d", "gashto"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_KEY: ${REDIS_KEY:?run scripts/docker_env.py}
+    command: ['sh','-c','exec redis-server --requirepass "$$REDIS_KEY" --appendonly yes']
+    volumes: [cache:/data]
+    healthcheck:
+      test: ['CMD-SHELL','REDISCLI_AUTH=$$REDIS_KEY redis-cli ping | grep PONG']
+      interval: 5s
+      timeout: 4s
+      retries: 15
+  init:
+    <<: *app
+    restart: "no"
+    depends_on:
+      postgres: {condition: service_healthy}
+    command: ["sh","-ec","python manage.py migrate --noinput && python manage.py collectstatic --noinput -v 0"]
+    volumes: [static:/app/staticfiles]
+  backend:
+    <<: *app
+    healthcheck:
+      test: ["CMD", "python", "health.py"]
+      interval: 15s
+      timeout: 6s
+      retries: 6
+      start_period: 10s
+  worker:
+    <<: *app
+    command: ["celery","-A","core.jobs","worker","-l","WARNING","--concurrency=2","-n","jobs@%h"]
+    healthcheck:
+      test: ['CMD-SHELL','celery -A core.jobs inspect ping -d jobs@$$HOSTNAME --timeout 5 | grep pong']
+      interval: 60s
+      timeout: 15s
+      retries: 3
+  beat:
+    <<: *app
+    command: ["celery","-A","core.jobs","beat","-l","WARNING","-s","/tmp/beat"]
+    healthcheck:
+      test: ["CMD", "python", "monitor.py"]
+      interval: 30s
+      start_period: 100s
+      timeout: 10s
+      retries: 3
+  frontend:
+    image: gashto-web:local
+    build: ./frontend
+    restart: unless-stopped
+    ports: ["127.0.0.1:8088:8080"]
+    volumes: [static:/static:ro]
+    depends_on:
+      backend: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD","wget","-q","--spider","http://127.0.0.1:8080/"]
+      interval: 20s
+      timeout: 5s
+      retries: 4
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      PGHOST: postgres
+      PGUSER: gashto
+      PGDATABASE: gashto
+      PGPASSWORD: ${DB_APP_KEY}
+    volumes:
+      - ./.private/backups:/backups
+      - ./backend/core/media:/media:ro
+      - ./infrastructure/backup.sh:/backup.sh:ro
+    entrypoint: ["sh","-ec","while true; do sh /backup.sh; sleep 86400; done"]
+    healthcheck:
+      test: ["CMD-SHELL","find /backups -name READY -mmin -1500 | grep -q READY"]
+      interval: 1m
+      timeout: 5s
+      retries: 2
+volumes:
+  pg:
+  cache:
+  static:

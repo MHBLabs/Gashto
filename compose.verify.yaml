@@ -1,0 +1,12 @@
+services:
+  restore:
+    image: postgres:17-alpine
+    environment:
+      PGUSER: postgres
+      PGPASSWORD: ${DB_ROOT_KEY}
+      PGHOST: postgres
+      PGDATABASE: gashto
+    volumes:
+      - ./.private/backups:/backups:ro
+      - ./infrastructure/restore-test.sh:/test.sh:ro
+    entrypoint: ["sh","/test.sh"]
