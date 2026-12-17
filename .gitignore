@@ -134,3 +134,5 @@ dist-ssr
 *.bak
 *.sqlite
 .env.local
+
+README.md
