@@ -124,3 +124,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Private local databases, backups and checks
+*.sqlite3*
+.private/
+*.bak
+*.sqlite
+.env.local

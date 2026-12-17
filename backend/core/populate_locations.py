@@ -5,16 +5,6 @@ from django.utils import timezone
 
 
 def seed_data():
-    # # ایجاد کاربر
-    # user, created = User.objects.get_or_create(
-    #     username='admin',
-    #     defaults={'password': 'admin123', 'email': 'admin@example.com'}
-    # )
-    # if created:
-    #     user.set_password('admin123')
-    #     user.save()
-
-    # ایجاد دسته‌بندی‌ها
     categories = [
         {'name': 'غذا'},
         {'name': 'ورزش'},
