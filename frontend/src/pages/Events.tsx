@@ -1,189 +1,85 @@
-// pages/Events.tsx
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
-import { apiService } from '../services/api';
-import type { Event } from '../types';
-import EventList from '../components/events/EventList';
-import './Pages.css';
+import { Link, useParams } from 'react-router-dom'
+import { Filters } from '../components/common/Filters'
+import EventList from '../components/events/EventList'
+import { Favorite, Feedback, Heading, OwnerTools, Result } from '../components/common/UI'
+import Rating from '../components/common/Rating'
+import { endpoints, post } from '../services/api'
+import { useAuth } from '../services/auth'
+import { amount, dateFa, digits, timeFa } from '../services/format'
+import { useResource, useTask } from '../services/hooks'
+import type { Outing } from '../types'
 
-interface EventFilters {
-    city: string;
-    budget: string;
-    date: string;
-}
-
-const Events: React.FC = () => {
-    const { user } = useAuth();
-    const navigate = useNavigate();
-    const [events, setEvents] = useState<Event[]>([]);
-    const [loading, setLoading] = useState<boolean>(true);
-    const [error, setError] = useState<string>('');
-    const [filters, setFilters] = useState<EventFilters>({
-        city: '',
-        budget: '',
-        date: ''
-    });
-
-    // Debug: log authentication state
-    useEffect(() => {
-        console.log('Events page - User state:', user);
-        console.log('Events page - Token exists:', !!localStorage.getItem('access_token'));
-    }, [user]);
-
-    useEffect(() => {
-        fetchEvents();
-    }, []);
-
-    const fetchEvents = async (params: Record<string, string> = {}): Promise<void> => {
-        try {
-            setLoading(true);
-            setError('');
-            console.log('Fetching events with params:', params);
-
-            const data = await apiService.getEvents(params);
-            console.log('Fetched events data:', data);
-
-            setEvents(data);
-        } catch (error: any) {
-            console.error('Error fetching events:', error);
-            if (error.message.includes('Authentication required')) {
-                setError('Please log in to view events');
-            } else {
-                setError('Failed to load events. Please try again.');
-            }
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const handleFilterChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
-        const { name, value } = e.target;
-        setFilters(prev => ({
-            ...prev,
-            [name]: value
-        }));
-    };
-
-    const handleFilterSubmit = (e: React.FormEvent): void => {
-        e.preventDefault();
-
-        const queryParams: Record<string, string> = {};
-        Object.entries(filters).forEach(([key, value]) => {
-            if (value.trim() !== '') {
-                queryParams[key] = value;
-            }
-        });
-
-        fetchEvents(queryParams);
-    };
-
-    const clearFilters = (): void => {
-        setFilters({ city: '', budget: '', date: '' });
-        fetchEvents();
-    };
-
-    const handleLoginRedirect = (): void => {
-        navigate('/login');
-    };
-
-    if (loading) return <div className="loading">Loading events...</div>;
-
-    if (error) {
-        return (
-            <div className="page-container">
-                <div className="container">
-                    <div className="error">
-                        <h2>Error Loading Events</h2>
-                        <p>{error}</p>
-                        <div className="error-actions">
-                            <button onClick={() => fetchEvents()} className="retry-button">
-                                Try Again
-                            </button>
-                            {error.includes('log in') && (
-                                <button onClick={handleLoginRedirect} className="login-button">
-                                    Log In
-                                </button>
-                            )}
-                        </div>
-                    </div>
-                </div>
-            </div>
-        );
-    }
-
-    // Check if user is logged in - use both user object and token
-    const isLoggedIn = user || localStorage.getItem('access_token');
-
-    console.log('Rendering Events page - isLoggedIn:', isLoggedIn, 'user:', user, 'token:', localStorage.getItem('access_token'));
-
+export default function Events() {
+  const { id } = useParams()
+  const { user } = useAuth()
+  const task = useTask()
+  const endpoint = endpoints.event + id + '/'
+  const result = useResource<Outing>(id ? endpoint : null)
+  if (!id)
     return (
-        <div className="page-container">
-            <div className="container">
-                <div className="page-header">
-                    <h1>All Events</h1>
-                    <p>Discover amazing events happening around you</p>
-
-                    {/* Show authentication notice only if NOT logged in */}
-                    {!isLoggedIn && (
-                        <div className="auth-notice">
-                            <p>🔐 You need to be logged in to view events</p>
-                        </div>
-                    )}
-                </div>
-
-                {/* Show events and filters only if logged in */}
-                {isLoggedIn ? (
-                    <>
-                        <div className="filters-section">
-                            <form onSubmit={handleFilterSubmit} className="filter-form">
-                                <input
-                                    type="text"
-                                    name="city"
-                                    placeholder="Filter by city"
-                                    value={filters.city}
-                                    onChange={handleFilterChange}
-                                />
-                                <input
-                                    type="number"
-                                    name="budget"
-                                    placeholder="Max budget"
-                                    value={filters.budget}
-                                    onChange={handleFilterChange}
-                                />
-                                <input
-                                    type="date"
-                                    name="date"
-                                    value={filters.date}
-                                    onChange={handleFilterChange}
-                                />
-                                <button type="submit">Apply Filters</button>
-                                <button
-                                    type="button"
-                                    onClick={clearFilters}
-                                    className="clear-filters"
-                                >
-                                    Clear
-                                </button>
-                            </form>
-                        </div>
-
-                        <EventList events={events} />
-                    </>
-                ) : (
-                    // Show empty state when not logged in
-                    <div className="empty-state">
-                        <div className="empty-state-icon">🔐</div>
-                        <h3>Authentication Required</h3>
-                        <p>Please log in to view and create events.</p>
-                        <button onClick={handleLoginRedirect} className="login-prompt-button">
-                            Log In Now
-                        </button>
-                    </div>
-                )}
+      <>
+        <Heading
+          action={
+            <Link className="button" to="/create-event">
+              ایجاد رویداد
+            </Link>
+          }
+        >
+          رویدادها
+        </Heading>
+        <Filters path="/events" />
+        <EventList />
+      </>
+    )
+  return (
+    <Result result={result}>
+      {(e) => (
+        <>
+          <article className="panel stack">
+            <Heading action={<Favorite item={e} kind="event" />}>{e.title}</Heading>
+            <Link to={'/places/' + e.location.id}>
+              {e.location.name}، {e.location.city}
+            </Link>
+            <p>
+              {dateFa(e.date)}، ساعت {timeFa(e.time)} · {amount(e.budget)}
+            </p>
+            <p>
+              برگزارکننده‌ · {e.creator} · {digits(e.participants.length)} شرکت‌کننده‌{' '}
+              {e.average_rating != null && '· ★ ' + digits(Number(e.average_rating).toFixed(1))}
+            </p>
+            <p>اعلام حضور برای شما ظرفیت رزرو نمی‌کند.</p>
+            <div className="row">
+              {user ? (
+                <button
+                  disabled={e.joined || task.pending}
+                  onClick={() =>
+                    task.run(async () => {
+                      await post(endpoint + 'join/')
+                      result.reload()
+                    }, 'حضور شما ثبت شد.')
+                  }
+                >
+                  {e.joined ? 'حضور ثبت شد' : 'اعلام حضور'}
+                </button>
+              ) : (
+                <Link to="/login" state={{ from: '/events/' + id }}>
+                  ورود برای اعلام حضور
+                </Link>
+              )}
+              <Link className="button secondary" to={'/book?event=' + e.id + '&date=' + e.date}>
+                بررسی ظرفیت و رزرو
+              </Link>
+              <Link to={'/travelogues?event=' + id}>سفرنامه‌ها</Link>
+              <Link to={'/travelogues/new?event=' + id}>نوشتن سفرنامه</Link>
             </div>
-        </div>
-    );
-};
-
-export default Events;
+            <Feedback task={task} />
+            {user?.user_id === e.creator_id && (
+              <OwnerTools to={'/events/' + id + '/edit'} endpoint={endpoint} destination="/events" />
+            )}
+          </article>
+          <Rating event={e.id} changed={result.reload} />
+        </>
+      )}
+    </Result>
+  )
+}

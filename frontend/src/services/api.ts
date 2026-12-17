@@ -1,202 +1,148 @@
-// services/api.ts
-import type { SearchParams, SearchResults, Event, Rating, Category, Location } from '../types';
+const base = (import.meta.env.VITE_API_BASE || '/api').replace(/\/+$/, '')
+const noRefresh = new Set(['login/', 'register/', 'logout/', 'token/refresh/', 'csrf/'])
+let csrf: Promise<string> | undefined
+let refresh: Promise<void> | undefined
+let generation = 0
 
-const BASE_URL = 'http://localhost:8000/api';
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
 
-// Helper function to get auth headers only when needed
-const getAuthHeaders = (requireAuth: boolean = false): HeadersInit => {
-    if (requireAuth) {
-        const token = localStorage.getItem('access_token');
-        if (!token) {
-            throw new Error('Authentication required. Please log in.');
-        }
-        return {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-        };
+function detail(value: unknown): string {
+  if (typeof value === 'string') return /[\u0600-\u06ff]/.test(value) ? value.slice(0, 320) : ''
+  if (value && typeof value === 'object') return Object.values(value).map(detail).find(Boolean) || ''
+  return ''
+}
+
+export function message(error: unknown) {
+  return error instanceof ApiError ? error.message : 'ارتباط با سرور برقرار نشد. دوباره تلاش کنید.'
+}
+
+function errorMessage(status: number, response: unknown) {
+  if (status >= 500) return 'سرور نتوانست درخواست را انجام دهد. کمی بعد دوباره تلاش کنید.'
+  return (
+    detail(response) ||
+    (
+      {
+        400: 'اطلاعات واردشده معتبر نیست. فیلدهای فرم را بررسی کنید.',
+        401: 'اطلاعات ورود صحیح نیست یا نشست شما پایان یافته است.',
+        403: 'اجازهٔ این عملیات را ندارید. در صورت نیاز صفحه را تازه کنید.',
+        404: 'این مورد پیدا نشد یا در دسترس شما نیست.',
+        409: 'اطلاعات تغییر کرده است. صفحه را تازه کنید.',
+        413: 'حجم فایل‌ها بیش از حد مجاز است.',
+        429: 'تعداد درخواست‌ها زیاد است. کمی بعد دوباره امتحان کنید.',
+      } as Record<number, string>
+    )[status] ||
+    'درخواست انجام نشد.'
+  )
+}
+
+export function resetCsrf() {
+  csrf = undefined
+}
+function csrfToken() {
+  csrf ??= request<{ csrfToken: string }>('csrf/')
+    .then((r) => r.csrfToken)
+    .catch((e) => {
+      resetCsrf()
+      throw e
+    })
+  return csrf
+}
+type RequestOptions = {
+  method?: 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  body?: unknown
+  key?: string
+  signal?: AbortSignal
+  retry?: boolean
+}
+export async function request<T = void>(path: string, options: RequestOptions = {}): Promise<T> {
+  // Route parameters must never turn into parent segments or another origin.
+  if (!/^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*\/$/.test(path.split('?')[0]))
+    throw new ApiError(400, 'مسیر درخواست معتبر نیست.')
+  const { method, body, key, signal, retry = true } = options
+  const headers = new Headers({ Accept: 'application/json' })
+  if (method) headers.set('X-CSRFToken', await csrfToken())
+  if (key) headers.set('Idempotency-Key', key)
+  if (body !== undefined && !(body instanceof FormData)) headers.set('Content-Type', 'application/json')
+  const before = generation
+  const response = await fetch(base + '/' + path, {
+    method: method || 'GET',
+    headers,
+    signal,
+    credentials: 'include',
+    cache: 'no-store',
+    redirect: 'error',
+    body: body instanceof FormData ? body : JSON.stringify(body),
+  })
+  if (response.status === 401 && retry && !noRefresh.has(path)) {
+    if (generation === before) {
+      refresh ??= request('token/refresh/', { method: 'POST', retry: false })
+        .then(() => {
+          generation++
+          resetCsrf()
+        })
+        .catch((e) => {
+          if (e instanceof ApiError && [401, 403].includes(e.status))
+            window.dispatchEvent(new Event('session-ended'))
+          throw e
+        })
+        .finally(() => {
+          refresh = undefined
+        })
+      await refresh
     }
-    return {
-        'Content-Type': 'application/json'
-    };
-};
+    return request<T>(path, { ...options, retry: false })
+  }
+  if (response.status === 403) resetCsrf()
+  const data =
+    response.status === 204 || response.status === 205
+      ? undefined
+      : await response.json().catch(() => undefined)
+  if (!response.ok) throw new ApiError(response.status, errorMessage(response.status, data))
+  return data as T
+}
 
-export const apiService = {
-    async search(queryParams: SearchParams): Promise<SearchResults> {
-        try {
-            const params = new URLSearchParams(queryParams as Record<string, string>);
-
-            // Public endpoints - no auth required
-            const headers = getAuthHeaders(false);
-
-            // Search events
-            const eventsResponse = await fetch(`${BASE_URL}/events/events/?${params}`, {
-                headers
-            });
-
-            let eventsData = [];
-            if (eventsResponse.ok) {
-                eventsData = await eventsResponse.json();
-            } else if (eventsResponse.status === 401) {
-                console.log('Events endpoint requires authentication, returning empty events');
-                eventsData = [];
-            } else {
-                throw new Error(`Events search failed: ${eventsResponse.status}`);
-            }
-
-            // Search locations (places)
-            const locationsResponse = await fetch(`${BASE_URL}/search/locations/?${params}`, {
-                headers
-            });
-
-            let locationsData = [];
-            if (locationsResponse.ok) {
-                locationsData = await locationsResponse.json();
-            } else if (locationsResponse.status === 401) {
-                console.log('Locations endpoint requires authentication, returning empty locations');
-                locationsData = [];
-            } else {
-                throw new Error(`Locations search failed: ${locationsResponse.status}`);
-            }
-
-            return {
-                events: Array.isArray(eventsData) ? eventsData : [],
-                places: Array.isArray(locationsData) ? locationsData : []
-            };
-        } catch (error) {
-            console.error('Search error:', error);
-            // Return empty results instead of throwing error
-            return { events: [], places: [] };
-        }
-    },
-
-    async getEvents(params: Record<string, string> = {}): Promise<Event[]> {
-        const queryString = new URLSearchParams(params).toString();
-        const headers = getAuthHeaders(false); // Public
-
-        const response = await fetch(`${BASE_URL}/events/events/${queryString ? `?${queryString}` : ''}`, {
-            headers
-        });
-
-        if (!response.ok) {
-            if (response.status === 401) {
-                console.log('Events endpoint requires authentication, returning empty array');
-                return [];
-            }
-            throw new Error(`Failed to fetch events: ${response.status}`);
-        }
-
-        const data = await response.json();
-        return Array.isArray(data) ? data : [];
-    },
-
-    async getCategories(): Promise<Category[]> {
-        const headers = getAuthHeaders(false); // Public
-        const response = await fetch(`${BASE_URL}/search/categories/`, {
-            headers
-        });
-
-        if (!response.ok) {
-            if (response.status === 401) {
-                console.log('Categories endpoint requires authentication, returning empty array');
-                return [];
-            }
-            throw new Error(`Failed to fetch categories: ${response.status}`);
-        }
-
-        const data = await response.json();
-        return Array.isArray(data) ? data : [];
-    },
-
-    async getLocations(params: Record<string, string> = {}): Promise<Location[]> {
-        const queryString = new URLSearchParams(params).toString();
-        const headers = getAuthHeaders(false); // Public
-
-        const response = await fetch(`${BASE_URL}/search/locations/${queryString ? `?${queryString}` : ''}`, {
-            headers
-        });
-
-        if (!response.ok) {
-            if (response.status === 401) {
-                console.log('Locations endpoint requires authentication, returning empty array');
-                return [];
-            }
-            throw new Error(`Failed to fetch locations: ${response.status}`);
-        }
-
-        const data = await response.json();
-        return Array.isArray(data) ? data : [];
-    },
-
-    // Private endpoints that require authentication
-    async createEvent(eventData: {
-        title: string;
-        location: number;
-        date: string;
-        time: string;
-        budget: number;
-    }): Promise<Event> {
-        const headers = getAuthHeaders(true); // Requires auth
-
-        const response = await fetch(`${BASE_URL}/events/events/`, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify(eventData)
-        });
-
-        if (!response.ok) {
-            throw new Error(`Failed to create event: ${response.status}`);
-        }
-
-        return response.json();
-    },
-
-    async joinEvent(eventId: number): Promise<{ status: string }> {
-        const headers = getAuthHeaders(true); // Requires auth
-
-        const response = await fetch(`${BASE_URL}/events/events/${eventId}/join/`, {
-            method: 'POST',
-            headers
-        });
-
-        if (!response.ok) {
-            throw new Error(`Failed to join event: ${response.status}`);
-        }
-
-        return response.json();
-    },
-
-    async createRating(ratingData: { event: number; score: number; comment: string }): Promise<Rating> {
-        const headers = getAuthHeaders(true); // Requires auth
-
-        const response = await fetch(`${BASE_URL}/ratings/`, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify(ratingData)
-        });
-
-        if (!response.ok) {
-            throw new Error(`Failed to create rating: ${response.status}`);
-        }
-
-        return response.json();
-    },
-
-    async getRatings(eventId: number): Promise<Rating[]> {
-        const headers = getAuthHeaders(false); // Public
-
-        const response = await fetch(`${BASE_URL}/ratings/?event=${eventId}`, {
-            headers
-        });
-
-        if (!response.ok) {
-            if (response.status === 401) {
-                console.log('Ratings endpoint requires authentication, returning empty array');
-                return [];
-            }
-            throw new Error(`Failed to fetch ratings: ${response.status}`);
-        }
-
-        const data = await response.json();
-        return Array.isArray(data) ? data : [];
-    }
-};
+export const post = <T = void>(path: string, body?: unknown, key?: string) =>
+  request<T>(path, { method: 'POST', body, key })
+export const save = <T>(path: string, body: unknown, id?: number) =>
+  request<T>(path + (id ? id + '/' : ''), { method: id ? 'PATCH' : 'POST', body })
+export const remove = (path: string) => request(path, { method: 'DELETE' })
+export const endpoints = {
+  location: 'search/locations/',
+  event: 'events/events/',
+  plan: 'plans/',
+  travelogue: 'travelogues/',
+}
+export const routes = {
+  location: '/places/',
+  event: '/events/',
+  plan: '/plans/',
+  travelogue: '/travelogues/',
+}
+export function query(data: Record<string, string | number | null | undefined>) {
+  const params = new URLSearchParams()
+  for (const [k, v] of Object.entries(data)) if (v != null && v !== '') params.set(k, String(v))
+  return params.size ? '?' + params : ''
+}
+export function media(path?: string | null) {
+  if (!path || !/^\/api\/media\/[\w/-]+$/.test(path)) return undefined
+  return base + path.slice(4)
+}
+export function internal(path?: unknown) {
+  return typeof path === 'string' && /^\/(?!\/)[a-z0-9_/?&=.-]*$/i.test(path) && !path.includes('..')
+    ? path
+    : undefined
+}
+export function website(value: string) {
+  try {
+    const url = new URL(value)
+    if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) return url.href
+  } catch {
+    return undefined
+  }
+}

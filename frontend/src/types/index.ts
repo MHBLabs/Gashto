@@ -1,140 +1,161 @@
-// types/index.ts
-export interface User {
-    id: number;
-    username: string;
-    email: string;
-    first_name?: string;
-    last_name?: string;
+export type Page<T> = { count: number; next: string | null; previous: string | null; results: T[] }
+export type User = {
+  id: number
+  user_id: number
+  username: string
+  is_staff: boolean
+  email: string
+  phone_number: string
+  first_name: string
+  last_name: string
+  avatar: string | null
+  city: string
+  bio: string
+  birth_date: string | null
 }
-
-export interface Profile {
-    id?: number;
-    user: User;
-    bio: string;
-    phone_number: string;
-    birth_date: string | null;
-    avatar: string | null;
-    city: string;
-    created_at: string;
-    updated_at: string;
+export type Category = { id: number; name: string; subcategories: Subcategory[] }
+export type Subcategory = { id: number; name: string; category: number }
+export type Kind = 'location' | 'event' | 'plan' | 'travelogue'
+export type Saveable = { id: number; is_saved: boolean }
+export type Place = Saveable & {
+  name: string
+  description: string
+  city: string
+  address: string
+  category: Category
+  subcategory: Subcategory | null
+  open_time: string | null
+  close_time: string | null
+  price_range_min: number | null
+  price_range_max: number | null
+  latitude: number | null
+  longitude: number | null
+  phone: string
+  website: string
+  amenities: string
+  photos: string[]
+  is_verified: boolean
 }
-
-// Combined user profile type for the API response
-export interface UserProfile {
-    id: number;
-    username: string;
-    email: string;
-    first_name?: string;
-    last_name?: string;
-    profile: {
-        bio: string;
-        phone_number: string;
-        birth_date: string | null;
-        avatar: string | null;
-        city: string;
-        created_at: string;
-        updated_at: string;
-    };
+export type Outing = Saveable & {
+  title: string
+  location: Place
+  date: string
+  time: string
+  budget: number
+  creator: string
+  creator_id: number
+  participants: string[]
+  joined: boolean
+  average_rating: number | null
 }
-
-export interface Category {
-    id: number;
-    name: string;
+export type Review = {
+  id: number
+  event: number
+  user: number
+  score: number
+  comment: string
+  created_at: string
 }
-
-export interface Location {
-    id: number;
-    name: string;
-    description: string;
-    city: string;
-    category: Category;
-    address: string;
-    open_time: string;
-    close_time: string;
-    price_range_min: number;
-    price_range_max: number;
-    latitude: number | null;
-    longitude: number | null;
+export type Stop = { location: number; name: string; duration_minutes: number; time: string | null }
+export type Plan = Saveable & {
+  title: string
+  description: string
+  is_public: boolean
+  party_size: number
+  target_budget: number | null
+  date: string | null
+  time: string | null
+  stops: Stop[]
+  owner: number
+  username: string
+  estimated_min: number | null
+  estimated_max: number | null
 }
-
-export interface Event {
-    id: number;
-    title: string;
-    location: Location;
-    date: string;
-    time: string;
-    budget: number;
-    creator: User;
-    participants: User[];
-    created_at: string;
+export type Travelogue = Saveable & {
+  title: string
+  body: string
+  location: number | null
+  event: number | null
+  rating: number
+  experience_date: string
+  photos: string[]
+  author: number
+  username: string
+  target_name: string
 }
-
-export interface Place {
-    id: number;
-    name: string;
-    description: string;
-    city: string;
-    category: Category;
-    address: string;
-    open_time: string;
-    close_time: string;
-    price_range_min: number;
-    price_range_max: number;
-    latitude: number | null;
-    longitude: number | null;
+export type Business = {
+  id: number
+  name: string
+  description: string
+  user: number
+  status: string
+  reason: string
 }
-
-export interface Rating {
-    id: number;
-    event: number;
-    user: User;
-    score: number;
-    comment: string;
-    created_at: string;
+export type BusinessPlace = Omit<Place, 'category' | 'subcategory'> & {
+  category: number
+  subcategory: number | null
+  moderation_status: string
+  reason: string
 }
-
-export interface SearchParams {
-    city?: string;
-    budget?: string;
-    category?: string;
-    date?: string;
+export type Claim = {
+  id: number
+  location: number
+  reason: string
+  status: string
+  review_reason: string
 }
-
-export interface SearchResults {
-    events: Event[];
-    places: Place[];
+export type Saved = { id: number; type: Kind; target_id: number; title: string }
+export type Notice = {
+  id: number
+  kind: string
+  message: string
+  link: string
+  is_read: boolean
+  created_at: string
 }
-
-export interface LoginCredentials {
-    username: string;
-    password: string;
+export type Policy = {
+  location: number
+  enabled: boolean
+  capacity: number
+  slot_minutes: number
+  open_time: string
+  close_time: string
+  closed_weekdays: number[]
+  closed_dates: string[]
+  min_guests: number
+  max_guests: number
+  advance_days: number
+  cancel_hours: number
+  auto_confirm: boolean
+  rules: string
 }
-
-export interface RegisterData {
-    username: string;
-    email: string;
-    password: string;
-    password2: string;
+export type Slot = Pick<
+  Policy,
+  'location' | 'capacity' | 'min_guests' | 'max_guests' | 'cancel_hours' | 'auto_confirm' | 'rules'
+> & {
+  id: number
+  location_name: string
+  event: number | null
+  event_title: string | null
+  date: string
+  start_time: string
+  end_time: string
+  remaining: number
+  blocked: boolean
 }
-
-export interface AuthResponse {
-    token: string;
-    access?: string;
-    refresh: string;
-    username: string;
-    user?: User;
+export type Booking = {
+  customer_name: string
+  cancel_until: string | null
+  id: number
+  tracking_code: string
+  status: string
+  slot: Slot
+  guests: number
+  notes: string
+  created_at: string
+  expires_at: string | null
+  can_manage: boolean
+  can_cancel: boolean
+  history: { status: string; reason: string; created_at: string }[]
 }
-
-export interface ProfileFormData {
-    bio?: string;
-    phone_number?: string;
-    birth_date?: string;
-    city?: string;
-    avatar?: File | null;
-}
-
-export interface ChangePasswordData {
-    old_password: string;
-    new_password: string;
-    new_password2: string;
-}
+export type BookingMessage = { id: number; content: string; sender_name: string; created_at: string }

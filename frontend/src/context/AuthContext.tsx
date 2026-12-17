@@ -1,93 +1,57 @@
-// context/AuthContext.tsx
-import React, { createContext, useState, useContext, useEffect } from 'react';
-import type { ReactNode } from 'react';
-import { authService } from '../services/auth';
-import type { RegisterData, User } from '../types';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { AuthContext } from '../services/auth'
+import { request, message, post, resetCsrf, ApiError } from '../services/api'
+import type { User } from '../types'
 
-interface AuthContextType {
-    user: User | null;
-    login: (credentials: { username: string; password: string }) => Promise<void>;
-    register: (userData: RegisterData) => Promise<void>;
-    logout: () => void;
-    loading: boolean;
-}
-
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
-interface AuthProviderProps {
-    children: ReactNode;
-}
-
-export const useAuth = (): AuthContextType => {
-    const context = useContext(AuthContext);
-    if (context === undefined) {
-        throw new Error('useAuth must be used within an AuthProvider');
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const version = useRef(0)
+  const clear = useCallback(() => {
+    ++version.current
+    resetCsrf()
+    setUser(null)
+    setError('')
+    setLoading(false)
+  }, [])
+  const reload = useCallback(async () => {
+    const index = ++version.current
+    try {
+      const session = await request<User | { user: null }>('session/')
+      if (index === version.current) {
+        setUser(session && 'username' in session ? session : null)
+        setError('')
+      }
+    } catch (e) {
+      if (index !== version.current) return
+      setUser(null)
+      setError(e instanceof ApiError && e.status === 401 ? '' : message(e))
+    } finally {
+      if (index === version.current) setLoading(false)
     }
-    return context;
-};
-
-export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
-    const [user, setUser] = useState<User | null>(null);
-    const [loading, setLoading] = useState<boolean>(true);
-
-    useEffect(() => {
-        const initializeAuth = async (): Promise<void> => {
-            const token = localStorage.getItem('access_token');
-            console.log('AuthProvider - Initializing, token exists:', !!token);
-
-            if (token) {
-                try {
-                    console.log('AuthProvider - Fetching user profile...');
-                    const userData = await authService.getProfile();
-                    console.log('AuthProvider - User profile fetched:', userData);
-                    setUser(userData);
-                } catch (error) {
-                    console.error('AuthProvider - Failed to fetch profile:', error);
-                    // If profile fetch fails, clear invalid token
-                    localStorage.removeItem('access_token');
-                    localStorage.removeItem('refresh_token');
-                    setUser(null);
-                }
-            }
-            setLoading(false);
-        };
-
-        initializeAuth();
-    }, []);
-
-    const login = async (credentials: { username: string; password: string }): Promise<void> => {
-        try {
-            console.log('AuthProvider - Logging in...');
-            const data = await authService.login(credentials);
-            console.log('AuthProvider - Login successful, user:', data.user);
-            setUser(data.user || null);
-        } catch (error) {
-            console.error('AuthProvider - Login failed:', error);
-            throw error;
-        }
-    };
-
-    const register = async (userData: RegisterData): Promise<void> => {
-        await authService.register(userData);
-    };
-
-    const logout = (): void => {
-        console.log('AuthProvider - Logging out...');
-        authService.logout();
-        setUser(null);
-    };
-
-    const value: AuthContextType = {
-        user,
-        login,
-        register,
-        logout,
-        loading
-    };
-
-    return (
-        <AuthContext.Provider value={value}>
-            {!loading && children}
-        </AuthContext.Provider>
-    );
-};
+  }, [])
+  useEffect(() => {
+    // Old releases kept credentials in browser storage. Discard them on upgrade.
+    try {
+      for (const key of ['access_token', 'refresh_token']) localStorage.removeItem(key)
+    } catch {
+      /* Storage can be disabled. Cookies still work. */
+    }
+    window.addEventListener('session-ended', clear)
+    const timer = setTimeout(() => void reload(), 0)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('session-ended', clear)
+    }
+  }, [clear, reload])
+  async function logout() {
+    await post('logout/')
+    clear()
+  }
+  return (
+    <AuthContext.Provider value={{ user, loading, error, reload, logout }}>
+      {children}
+    </AuthContext.Provider>
+  )
+}

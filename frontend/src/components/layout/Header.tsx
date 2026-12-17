@@ -1,51 +1,96 @@
-import React from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../../context/AuthContext';
-import './Header.css';
+import { useEffect } from 'react'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { Bell, Bookmark, Compass, LogOut, UserRound } from 'lucide-react'
+import { useAuth } from '../../services/auth'
+import { useResource, useTask } from '../../services/hooks'
+import { digits } from '../../services/format'
+import { Feedback } from '../common/UI'
 
-const Header: React.FC = () => {
-    const { user, logout } = useAuth();
-    const navigate = useNavigate();
+function Inbox() {
+  const { pathname } = useLocation()
+  const result = useResource<{ count: number }>('notifications/unread/')
+  const { reload } = result
+  useEffect(() => {
+    const tick = setInterval(reload, 60000)
+    window.addEventListener('inbox-changed', reload)
+    window.addEventListener('focus', reload)
+    return () => {
+      clearInterval(tick)
+      window.removeEventListener('inbox-changed', reload)
+      window.removeEventListener('focus', reload)
+    }
+  }, [pathname, reload])
+  const count = result.data?.count
+  return (
+    <Link
+      className="icon"
+      aria-label={'اعلان‌ها' + (count ? '، ' + digits(count) + ' نخوانده' : '')}
+      to="/notifications"
+    >
+      <Bell />
+      {!!count && <b className="count">{digits(count)}</b>}
+    </Link>
+  )
+}
 
-    const handleLogout = (): void => {
-        logout();
-        navigate('/');
-    };
-
-    return (
-        <header className="header">
-            <div className="container">
-                <Link to="/" className="logo">
-                    EventFinder
+export default function Header() {
+  const { user, logout, loading } = useAuth()
+  const navigate = useNavigate()
+  const task = useTask()
+  return (
+    <header>
+      <div className="container header">
+        <Link className="logo" to="/">
+          <Compass size={34} />
+          گشتو
+        </Link>
+        <nav className="primary" aria-label="اصلی">
+          <NavLink to="/" end>
+            خانه
+          </NavLink>
+          <NavLink to="/places">مکان‌ها</NavLink>
+          <NavLink to="/events">رویدادها</NavLink>
+          <NavLink to="/plans">برنامه‌ها</NavLink>
+          <NavLink to="/travelogues">سفرنامه‌ها</NavLink>
+        </nav>
+        <div className="row auth">
+          {!loading &&
+            (user ? (
+              <>
+                <Link className="icon" aria-label="ذخیره‌ها" to="/saved">
+                  <Bookmark />
                 </Link>
-
-                <nav className="navigation">
-                    <Link to="/">Home</Link>
-                    <Link to="/events">Events</Link>
-                    <Link to="/places">Places</Link>
-
-                    {user ? (
-                        <div className="user-menu">
-                            <Link to="/create-event" className="create-event-link">
-                                Create Event
-                            </Link>
-                            <Link to="/profile" className="profile-link">
-                                {user.username}
-                            </Link>
-                            <button onClick={handleLogout} className="logout-button">
-                                Logout
-                            </button>
-                        </div>
-                    ) : (
-                        <div className="auth-links">
-                            <Link to="/login" className="login-link">Login</Link>
-                            <Link to="/register" className="register-link">Register</Link>
-                        </div>
-                    )}
-                </nav>
-            </div>
-        </header>
-    );
-};
-
-export default Header;
+                <Inbox />
+                <Link to="/dashboard" className="button secondary">
+                  <UserRound />
+                  حساب من
+                </Link>
+                <button
+                  className="icon"
+                  aria-label="خروج"
+                  title="خروج"
+                  disabled={task.pending}
+                  onClick={() =>
+                    task.run(async () => {
+                      await logout()
+                      navigate('/', { replace: true })
+                    })
+                  }
+                >
+                  <LogOut />
+                </button>
+              </>
+            ) : (
+              <>
+                <Link to="/login">ورود</Link>
+                <Link className="button" to="/register">
+                  ثبت‌نام
+                </Link>
+              </>
+            ))}
+        </div>
+        <Feedback task={task} />
+      </div>
+    </header>
+  )
+}

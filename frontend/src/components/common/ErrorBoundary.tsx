@@ -1,52 +1,17 @@
-// components/common/ErrorBoundary.tsx
-import { Component } from 'react';
-import type { ErrorInfo, ReactNode } from 'react';
-
-interface Props {
-    children: ReactNode;
-    fallback?: ReactNode;
+import { Component, type ReactNode } from 'react'
+export default class ErrorBoundary extends Component<{ children: ReactNode }> {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  render() {
+    return this.state.failed ? (
+      <div role="alert" className="panel">
+        <h2>نمایش صفحه ممکن نشد.</h2>
+        <a href="/">بازگشت به خانه</a>
+      </div>
+    ) : (
+      this.props.children
+    )
+  }
 }
-
-interface State {
-    hasError: boolean;
-    error?: Error;
-}
-
-class ErrorBoundary extends Component<Props, State> {
-    public state: State = {
-        hasError: false
-    };
-
-    public static getDerivedStateFromError(error: Error): State {
-        return { hasError: true, error };
-    }
-
-    public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-        console.error('Uncaught error:', error, errorInfo);
-    }
-
-    public render() {
-        if (this.state.hasError) {
-            if (this.props.fallback) {
-                return this.props.fallback;
-            }
-
-            return (
-                <div className="error-boundary">
-                    <h2>Something went wrong</h2>
-                    <details>
-                        <summary>Error details</summary>
-                        <pre>{this.state.error?.message}</pre>
-                    </details>
-                    <button onClick={() => this.setState({ hasError: false })}>
-                        Try Again
-                    </button>
-                </div>
-            );
-        }
-
-        return this.props.children;
-    }
-}
-
-export default ErrorBoundary;
