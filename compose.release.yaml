@@ -1,0 +1,8 @@
+services:
+  backend: &api
+    image: ${REGISTRY_PATH:?set owner and repo}/backend:${REVISION:?set commit SHA}
+  init: *api
+  beat: *api
+  worker: *api
+  frontend:
+    image: ${REGISTRY_PATH}/frontend:${REVISION}
