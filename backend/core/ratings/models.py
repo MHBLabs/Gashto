@@ -9,5 +9,9 @@ class Rating(models.Model):
     comment = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(score__range=(1, 5)), name="rating_score")]
+        indexes = [models.Index(fields=["event", "user", "id"])]
+
     def __str__(self):
         return f"{self.event.title}: {self.score}"
