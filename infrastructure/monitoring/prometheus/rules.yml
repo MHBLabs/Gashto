@@ -1,0 +1,57 @@
+groups:
+  - name: gashto
+    rules:
+      - alert: TargetDown
+        expr: up == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "Gashto TargetDown {{ $labels.job }} {{ $labels.service }} {{ $labels.view }}"
+      - alert: DependencyDown
+        expr: gashto_service_up == 0
+        for: 3m
+        labels: {severity: critical}
+        annotations:
+          summary: "Gashto DependencyDown {{ $labels.job }} {{ $labels.service }} {{ $labels.view }}"
+      - alert: ObserverStalled
+        expr: time()-gashto_probe_timestamp_seconds > 60
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "Gashto ObserverStalled {{ $labels.job }} {{ $labels.service }} {{ $labels.view }}"
+      - alert: HighErrorRate
+        expr: (sum(rate(gashto_http_requests_total{status=~"5.."}[5m])) / sum(rate(gashto_http_requests_total[5m]))) > 0.02
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Gashto HighErrorRate {{ $labels.job }} {{ $labels.service }} {{ $labels.view }}"
+      - alert: SlowAPI
+        expr: histogram_quantile(0.95,sum by(le,view) (rate(gashto_http_duration_seconds_bucket[2m]))) > 0.5
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Gashto SlowAPI {{ $labels.job }} {{ $labels.service }} {{ $labels.view }}"
+      - alert: PostgresBusy
+        expr: gashto_pg_connection_ratio > 0.8
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Gashto PostgresBusy {{ $labels.job }} {{ $labels.service }} {{ $labels.view }}"
+      - alert: QueueBacklog
+        expr: gashto_queue_depth > 100
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Gashto QueueBacklog {{ $labels.job }} {{ $labels.service }} {{ $labels.view }}"
+      - alert: BackupLate
+        expr: time()-gashto_backup_timestamp_seconds > 90000
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Gashto BackupLate {{ $labels.job }} {{ $labels.service }} {{ $labels.view }}"
+      - alert: DeliveryFailed
+        expr: increase(alertmanager_notifications_failed_total[5m]) > 0
+        for: 0s
+        labels: {severity: critical}
+        annotations:
+          summary: "Gashto DeliveryFailed {{ $labels.job }} {{ $labels.service }} {{ $labels.view }}"

@@ -1,0 +1,93 @@
+rule_files: [rules.yml]
+evaluation_interval: 15s
+tests:
+  - interval: 15s
+    input_series:
+      - series: 'up{job="backend"}'
+        values: '0x6 1x4'
+      - series: 'gashto_http_requests_total{status="500"}'
+        values: '0+1x22'
+      - series: 'gashto_http_requests_total{status="200"}'
+        values: '0+9x22'
+    alert_rule_test:
+      - eval_time: 45s
+        alertname: TargetDown
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: TargetDown
+        exp_alerts:
+          - exp_labels: {job: backend, severity: critical}
+            exp_annotations:
+              summary: "Gashto TargetDown backend  "
+      - eval_time: 2m
+        alertname: TargetDown
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: HighErrorRate
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "Gashto HighErrorRate   "
+  - interval: 15s
+    input_series:
+      - series: 'gashto_service_up{service="redis"}'
+        values: '0x30'
+      - series: 'gashto_probe_timestamp_seconds'
+        values: '0x30'
+      - series: 'gashto_http_duration_seconds_bucket{view="search",le="0.5"}'
+        values: '0+1x30'
+      - series: 'gashto_pg_connection_ratio'
+        values: '0.9x30'
+      - series: 'gashto_queue_depth'
+        values: '120x30'
+      - series: 'gashto_backup_timestamp_seconds'
+        values: '-91000x30'
+      - series: 'alertmanager_notifications_failed_total'
+        values: '0+1x30'
+      - series: 'gashto_http_duration_seconds_bucket{view="search",le="1"}'
+        values: '0+10x30'
+      - series: 'gashto_http_duration_seconds_bucket{view="search",le="+Inf"}'
+        values: '0+10x30'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: DependencyDown
+        exp_alerts:
+          - exp_labels: {severity: critical, service: redis}
+            exp_annotations:
+              summary: "Gashto DependencyDown  redis "
+      - eval_time: 6m
+        alertname: ObserverStalled
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "Gashto ObserverStalled   "
+      - eval_time: 6m
+        alertname: SlowAPI
+        exp_alerts:
+          - exp_labels: {severity: warning, view: search}
+            exp_annotations:
+              summary: "Gashto SlowAPI   search"
+      - eval_time: 6m
+        alertname: PostgresBusy
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Gashto PostgresBusy   "
+      - eval_time: 6m
+        alertname: QueueBacklog
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Gashto QueueBacklog   "
+      - eval_time: 6m
+        alertname: BackupLate
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Gashto BackupLate   "
+      - eval_time: 6m
+        alertname: DeliveryFailed
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "Gashto DeliveryFailed   "

@@ -8,4 +8,5 @@ tar czf "$dir/media.tar.gz" -C /media .
 cd "$dir"
 sha256sum db.dump media.tar.gz > SHA256SUMS
 touch READY
+if [ -d /status ]; then touch /status/last_success; fi
 echo "Backup complete"

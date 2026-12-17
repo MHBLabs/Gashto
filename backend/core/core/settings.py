@@ -139,6 +139,8 @@ MEDIA_URL = "/protected/"
 if os.getenv("TRUST_GATEWAY") == "1":
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     MIDDLEWARE.insert(0, "common.http.gateway")
+    if os.getenv("PROMETHEUS_MULTIPROC_DIR"):
+        MIDDLEWARE.insert(0, "common.metrics.observe")
     CACHES = {"default": {
         "BACKEND": "django.core.cache.backends.redis.RedisCache",
         "LOCATION": f"redis://:{os.environ['REDIS_KEY']}@redis:6379/1",

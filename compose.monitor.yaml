@@ -1,0 +1,64 @@
+services:
+  backend:
+    environment:
+      PROMETHEUS_MULTIPROC_DIR: /tmp/metrics
+    tmpfs:
+      - /tmp/metrics:uid=10001,mode=0700
+  backup:
+    volumes:
+      - backup_status:/status
+  observer:
+    image: gashto-api:local
+    restart: unless-stopped
+    command: ["python", "/monitor/observer.py"]
+    volumes:
+      - ./infrastructure/monitoring/observer.py:/monitor/observer.py:ro
+      - backup_status:/status:ro
+    environment:
+      PGHOST: postgres
+      PGUSER: gashto
+      PGDATABASE: gashto
+      PGPASSWORD: ${DB_APP_KEY}
+      REDIS_KEY: ${REDIS_KEY}
+    logging:
+      options: {max-size: "10m", max-file: "5"}
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    ports: ["127.0.0.1:9090:9090"]
+    volumes:
+      - ./infrastructure/monitoring/prometheus:/etc/prometheus:ro
+      - metrics:/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+      - --storage.tsdb.retention.size=2GB
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    restart: unless-stopped
+    ports: ["127.0.0.1:9093:9093"]
+    volumes:
+      - ./infrastructure/monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alerts:/alertmanager
+  grafana:
+    image: grafana/grafana:12.3.2
+    restart: unless-stopped
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    secrets: [grafana]
+    volumes:
+      - dashboards:/var/lib/grafana
+      - ./infrastructure/monitoring/provisioning:/etc/grafana/provisioning:ro
+      - ./infrastructure/monitoring/dashboards:/etc/gashto:ro
+secrets:
+  grafana:
+    file: ./.private/grafana-password
+volumes:
+  backup_status:
+  metrics:
+  dashboards:
+  alerts:
